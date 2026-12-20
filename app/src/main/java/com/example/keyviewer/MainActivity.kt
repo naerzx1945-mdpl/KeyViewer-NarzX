@@ -1,49 +1,171 @@
 package com.example.keyviewer
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.SharedPreferences
+import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.text.Spannable
+import android.text.SpannableStringBuilder
+import android.text.style.ForegroundColorSpan
 import android.view.Gravity
+import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
-import android.widget.Button
-import android.widget.CheckBox
+import android.view.ViewGroup
+import android.view.accessibility.AccessibilityManager
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
+import java.util.Calendar
+
+private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
+private const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
+private const val REPO_URL = "https://github.com/naerzx1945-mdpl/KeyViewer-NarzX"
+
+/** Palet warna UI aplikasi (gelap, aksen teal → biru). */
+private object Ui {
+    val bg = Color.parseColor("#0E1014")
+    val card = Color.parseColor("#171A21")
+    val cardStroke = Color.parseColor("#262B35")
+    val previewBg = Color.parseColor("#0A0C10")
+    val chip = Color.parseColor("#222733")
+    val chipText = Color.parseColor("#C5CBD6")
+    val text = Color.parseColor("#F1F4F9")
+    val sub = Color.parseColor("#8E98A8")
+    val accent = Color.parseColor("#34D6B4")
+    val accentSoft = Color.argb(40, 52, 214, 180)
+    val accent2 = Color.parseColor("#4C8DFF")
+    val bad = Color.parseColor("#FF6B6B")
+}
 
 class MainActivity : Activity() {
 
     private lateinit var preview: KeyboardView
     private val sp by lazy { Prefs.sp(this) }
 
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    private var overlaySwitch: Switch? = null
+    private var statusDot: View? = null
+    private var statusTitle: TextView? = null
+    private var statusDesc: TextView? = null
+    private var statusBtn: TextView? = null
+    private var stepsBox: LinearLayout? = null
+    private var seasonRepaint: (() -> Unit)? = null
+    private var seasonHint: TextView? = null
 
-    private fun label(t: String) = TextView(this).apply {
-        text = t
-        setTextColor(Color.WHITE)
-        textSize = 15f
-        setPadding(0, dp(14), 0, dp(4))
+    // tombol ON/OFF juga bisa diubah dari hotkey / Quick Settings saat app terbuka
+    private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == Prefs.ENABLED) {
+            val on = Prefs.isOn(this)
+            overlaySwitch?.let { if (it.isChecked != on) it.isChecked = on }
+        }
     }
 
-    private fun slider(title: String, key: String, min: Int, max: Int, def: Int, root: LinearLayout) {
-        val tv = label("")
-        fun refresh(v: Int) { tv.text = "$title: $v%" }
+    // ------------------------------------------------------------------ helper UI
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    private fun rounded(color: Int, radiusDp: Int, strokeColor: Int = 0, strokeDp: Int = 0) =
+        GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(radiusDp).toFloat()
+            setColor(color)
+            if (strokeDp > 0) setStroke(dp(strokeDp), strokeColor)
+        }
+
+    private fun tv(t: CharSequence, size: Float, color: Int, bold: Boolean = false) =
+        TextView(this).apply {
+            text = t
+            textSize = size
+            setTextColor(color)
+            if (bold) typeface = Typeface.DEFAULT_BOLD
+        }
+
+    private fun lp(w: Int = MATCH, h: Int = WRAP, top: Int = 0) =
+        LinearLayout.LayoutParams(w, h).apply { topMargin = dp(top) }
+
+    private fun hrow() = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+    }
+
+    private fun vcol() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+    private fun card(root: LinearLayout, title: String? = null, sub: String? = null): LinearLayout {
+        val c = vcol().apply {
+            background = rounded(Ui.card, 20, Ui.cardStroke, 1)
+            setPadding(dp(18), dp(16), dp(18), dp(18))
+        }
+        if (title != null) c.addView(tv(title, 16f, Ui.text, true))
+        if (sub != null) c.addView(tv(sub, 12.5f, Ui.sub).apply { setPadding(0, dp(3), 0, 0) })
+        root.addView(c, lp(top = 14))
+        return c
+    }
+
+    private fun sectionLabel(parent: LinearLayout, title: String, sub: String? = null, top: Int = 20) {
+        parent.addView(tv(title, 13.5f, Ui.text, true), lp(top = top))
+        if (sub != null) parent.addView(tv(sub, 11.5f, Ui.sub).apply { setPadding(0, dp(1), 0, 0) })
+    }
+
+    private fun divider(parent: LinearLayout, top: Int = 16) {
+        parent.addView(View(this).apply { setBackgroundColor(Ui.cardStroke) }, lp(MATCH, 1, top))
+    }
+
+    private fun switchRow(
+        parent: LinearLayout, title: String, sub: String?, checked: Boolean,
+        top: Int, onChange: (Boolean) -> Unit,
+    ): Switch {
+        val row = hrow()
+        val col = vcol()
+        col.addView(tv(title, 14.5f, Ui.text))
+        if (sub != null) col.addView(tv(sub, 12f, Ui.sub).apply { setPadding(0, dp(2), dp(12), 0) })
+        val sw = Switch(this).apply {
+            isChecked = checked
+            thumbTintList = ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(Ui.accent, Color.parseColor("#C9CFDA"))
+            )
+            trackTintList = ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(Color.argb(120, 52, 214, 180), Color.parseColor("#3A4050"))
+            )
+            setOnCheckedChangeListener { _, c -> onChange(c) }
+        }
+        row.addView(col, lp(0, WRAP).apply { weight = 1f })
+        row.addView(sw)
+        parent.addView(row, lp(top = top))
+        return sw
+    }
+
+    private fun slider(parent: LinearLayout, title: String, key: String, min: Int, max: Int, def: Int) {
+        val head = hrow()
+        val value = tv("", 13f, Ui.accent, true)
+        head.addView(tv(title, 14f, Ui.text), lp(0, WRAP).apply { weight = 1f })
+        head.addView(value)
         val cur = sp.getInt(key, def).coerceIn(min, max)
-        refresh(cur)
+        value.text = "$cur%"
         val sb = SeekBar(this).apply {
             this.max = max - min
             progress = cur - min
+            progressTintList = ColorStateList.valueOf(Ui.accent)
+            thumbTintList = ColorStateList.valueOf(Ui.accent)
+            progressBackgroundTintList = ColorStateList.valueOf(Color.parseColor("#3A4050"))
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
                     val v = p + min
-                    refresh(v)
+                    value.text = "$v%"
                     sp.edit().putInt(key, v).apply()
                     preview.applyPrefs(sp)
                 }
@@ -51,95 +173,336 @@ class MainActivity : Activity() {
                 override fun onStopTrackingTouch(s: SeekBar?) = Unit
             })
         }
-        root.addView(tv)
-        root.addView(sb)
+        parent.addView(head, lp(top = 16))
+        parent.addView(sb, lp(top = 4))
     }
 
-    private fun picker(title: String, key: String, names: List<String>, root: LinearLayout) {
-        val b = Button(this)
-        fun refresh() { b.text = "$title: ${names[sp.getInt(key, 0).coerceIn(0, names.size - 1)]}" }
-        refresh()
-        b.setOnClickListener {
-            AlertDialog.Builder(this).setTitle(title)
-                .setItems(names.toTypedArray()) { _, i ->
+    private fun styleChip(v: TextView, selected: Boolean) {
+        v.setTextColor(if (selected) Ui.accent else Ui.chipText)
+        v.typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        v.background = rounded(
+            if (selected) Ui.accentSoft else Ui.chip, 18,
+            if (selected) Ui.accent else Color.TRANSPARENT, 1
+        )
+    }
+
+    /** Baris pilihan (chip) yang bisa digeser. Mengembalikan fungsi untuk menggambar ulang pilihan. */
+    private fun chips(parent: LinearLayout, key: String, items: List<CharSequence>): () -> Unit {
+        val hs = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+        }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(10), 0, dp(2))
+        }
+        val views = ArrayList<TextView>()
+        fun selected() = sp.getInt(key, 0).coerceIn(0, items.size - 1)
+        fun paint() {
+            val sel = selected()
+            views.forEachIndexed { i, v -> styleChip(v, i == sel) }
+        }
+        items.forEachIndexed { i, label ->
+            val v = TextView(this).apply {
+                text = label
+                textSize = 13.5f
+                gravity = Gravity.CENTER
+                setPadding(dp(14), dp(9), dp(14), dp(9))
+                setOnClickListener {
                     sp.edit().putInt(key, i).apply()
                     preview.applyPrefs(sp)
-                    refresh()
-                }.show()
+                    paint()
+                }
+            }
+            views.add(v)
+            row.addView(v, lp(WRAP, WRAP).apply { rightMargin = dp(8) })
         }
-        root.addView(b)
+        hs.addView(row)
+        parent.addView(hs, lp())
+        paint()
+        hs.post { views.getOrNull(selected())?.let { hs.scrollTo(maxOf(0, it.left - dp(24)), 0) } }
+        return ::paint
     }
+
+    // ------------------------------------------------------------------ status layanan
+
+    private fun serviceEnabled(): Boolean {
+        val am = getSystemService(ACCESSIBILITY_SERVICE) as AccessibilityManager
+        return am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+            .any { it.resolveInfo.serviceInfo.packageName == packageName }
+    }
+
+    private fun refreshStatus() {
+        val on = serviceEnabled()
+        statusDot?.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(if (on) Ui.accent else Ui.bad)
+        }
+        statusTitle?.text = if (on) "Layanan aktif" else "Layanan belum aktif"
+        statusDesc?.text =
+            if (on) "NarzX KeyViewer siap membaca keyboard & mouse."
+            else "Aktifkan di Aksesibilitas supaya overlay bisa membaca keyboard & mouse."
+        statusBtn?.apply {
+            text = if (on) "Pengaturan aksesibilitas" else "Aktifkan sekarang"
+            setTextColor(if (on) Ui.chipText else Ui.bg)
+            background = if (on) rounded(Ui.chip, 14) else rounded(Ui.accent, 14)
+        }
+        stepsBox?.visibility = if (on) View.GONE else View.VISIBLE
+    }
+
+    private fun stepRow(n: Int, t: String): LinearLayout {
+        val row = hrow()
+        row.addView(
+            tv("$n", 12f, Ui.accent, true).apply {
+                gravity = Gravity.CENTER
+                background = rounded(Ui.accentSoft, 11)
+            },
+            lp(dp(22), dp(22))
+        )
+        row.addView(tv(t, 13f, Ui.chipText).apply { setPadding(dp(10), 0, 0, 0) }, lp(0, WRAP).apply { weight = 1f })
+        return row
+    }
+
+    /** Skin yang pas dengan tanggal hari ini (hanya perayaan bertanggal tetap / perkiraan). */
+    private fun suggestedSeason(): Int {
+        val c = Calendar.getInstance()
+        val md = (c.get(Calendar.MONTH) + 1) * 100 + c.get(Calendar.DAY_OF_MONTH)
+        return when {
+            md in 1201..1226 -> Seasons.NATAL
+            md >= 1227 || md <= 105 -> Seasons.TAHUN_BARU
+            md in 121..207 -> Seasons.IMLEK      // perkiraan jendela Tahun Baru Imlek
+            md in 208..214 -> Seasons.VALENTINE
+            md in 801..820 -> Seasons.KEMERDEKAAN
+            md in 1015..1101 -> Seasons.HALLOWEEN
+            else -> 0
+        }
+    }
+
+    // ------------------------------------------------------------------ bagian layar
+
+    private fun buildHeader(root: LinearLayout) {
+        val row = hrow().apply { setPadding(dp(4), dp(2), dp(4), dp(2)) }
+        val logo = TextView(this).apply {
+            text = "N"
+            textSize = 25f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Ui.bg)
+            gravity = Gravity.CENTER
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR, intArrayOf(Ui.accent, Ui.accent2)
+            ).apply { cornerRadius = dp(16).toFloat() }
+        }
+        row.addView(logo, lp(dp(52), dp(52)))
+        val col = vcol().apply { setPadding(dp(14), 0, 0, 0) }
+        col.addView(tv("NarzX KeyViewer", 22f, Ui.text, true))
+        col.addView(tv("Tampilkan keyboard & mouse fisik di layar", 12.5f, Ui.sub))
+        row.addView(col, lp(0, WRAP).apply { weight = 1f })
+        @Suppress("DEPRECATION")
+        val ver = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { null }
+        if (!ver.isNullOrEmpty()) {
+            row.addView(
+                tv("v$ver", 11.5f, Ui.sub, true).apply {
+                    setPadding(dp(10), dp(4), dp(10), dp(4))
+                    background = rounded(Ui.chip, 12)
+                }
+            )
+        }
+        root.addView(row)
+    }
+
+    private fun buildStatus(root: LinearLayout) {
+        val c = card(root)
+        val top = hrow()
+        statusDot = View(this)
+        top.addView(statusDot, lp(dp(10), dp(10)).apply { rightMargin = dp(12) })
+        val col = vcol()
+        statusTitle = tv("", 15.5f, Ui.text, true)
+        statusDesc = tv("", 12.5f, Ui.sub).apply { setPadding(0, dp(2), 0, 0) }
+        col.addView(statusTitle)
+        col.addView(statusDesc)
+        top.addView(col, lp(0, WRAP).apply { weight = 1f })
+        c.addView(top)
+
+        statusBtn = TextView(this).apply {
+            textSize = 14.5f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding(dp(14), dp(13), dp(14), dp(13))
+            setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        }
+        c.addView(statusBtn, lp(top = 14))
+
+        stepsBox = vcol().apply {
+            addView(stepRow(1, "Pairing keyboard / mouse (Bluetooth atau OTG)"), lp(top = 4))
+            addView(stepRow(2, "Aksesibilitas → NarzX KeyViewer → aktifkan"), lp(top = 10))
+            addView(stepRow(3, "Atur tampilan di bawah, overlay langsung ikut berubah"), lp(top = 10))
+        }
+        c.addView(stepsBox, lp(top = 14))
+
+        divider(c, 16)
+        overlaySwitch = switchRow(
+            c, "Tampilkan overlay", "Pintasan: CTRL + ALT + K, atau tile NarzX KeyViewer di Quick Settings.",
+            Prefs.isOn(this), 14
+        ) { Prefs.setOn(this, it) }
+    }
+
+    private fun buildPreview(root: LinearLayout) {
+        val c = card(root, "Pratinjau", "Tekan tombol keyboard atau klik mouse — tampilan ikut menyala.")
+        val hs = HorizontalScrollView(this).apply {
+            isFillViewport = true
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            background = rounded(Ui.previewBg, 16, Ui.cardStroke, 1)
+            setPadding(dp(12), dp(18), dp(12), dp(18))
+        }
+        val holder = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+        holder.addView(preview, lp(WRAP, WRAP))
+        hs.addView(holder, ViewGroup.LayoutParams(WRAP, WRAP))
+        c.addView(hs, lp(top = 14))
+    }
+
+    private fun buildLook(root: LinearLayout) {
+        val c = card(root, "Tampilan")
+
+        sectionLabel(c, "Karakter", "Geser untuk lihat semua", top = 14)
+        chips(c, Prefs.CHAR, listOf<CharSequence>("Tanpa") + Characters.all.map { "${it.emoji} ${it.name}" })
+
+        sectionLabel(c, "Skin musiman", "Menimpa tema biasa, lengkap dengan dekorasi animasi")
+        // saran skin sesuai tanggal
+        val sug = suggestedSeason()
+        if (sug != 0 && sp.getInt(Prefs.SEASON, 0) != sug) {
+            val s = Seasons.all[sug - 1]
+            seasonHint = tv("✨ Lagi musim ${s.name} — ketuk untuk pakai ${s.emoji}", 12.5f, Ui.accent, true).apply {
+                setPadding(0, dp(8), 0, dp(2))
+                setOnClickListener {
+                    sp.edit().putInt(Prefs.SEASON, sug).apply()
+                    preview.applyPrefs(sp)
+                    seasonRepaint?.invoke()
+                    visibility = View.GONE
+                }
+            }
+            c.addView(seasonHint)
+        }
+        seasonRepaint = chips(
+            c, Prefs.SEASON,
+            listOf<CharSequence>("Tanpa") + Seasons.all.map { "${it.emoji} ${it.name}" }
+        )
+
+        sectionLabel(c, "Tema", "Dipakai kalau skin musiman = Tanpa")
+        chips(c, Prefs.THEME, Themes.all.map { th ->
+            SpannableStringBuilder("●  ${th.name}").apply {
+                setSpan(ForegroundColorSpan(th.pressed), 0, 1, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+        })
+
+        sectionLabel(c, "Layout")
+        chips(c, Prefs.LAYOUT, Prefs.layoutNames)
+
+        divider(c, 18)
+        switchRow(c, "Tampilkan mouse", null, sp.getBoolean(Prefs.SHOW_MOUSE, true), 14) {
+            sp.edit().putBoolean(Prefs.SHOW_MOUSE, it).apply()
+            preview.applyPrefs(sp)
+        }
+    }
+
+    private fun buildSizePos(root: LinearLayout) {
+        val c = card(root, "Ukuran & posisi", "Berlaku langsung ke overlay.")
+        slider(c, "Ukuran", Prefs.SCALE, 40, 250, 100)
+        slider(c, "Transparansi (opacity)", Prefs.ALPHA, 20, 100, 100)
+        slider(c, "Posisi horizontal (kiri → kanan)", Prefs.POS_X, 0, 100, 0)
+        slider(c, "Posisi vertikal (atas → bawah)", Prefs.POS_Y, 0, 100, 92)
+    }
+
+    private fun buildSound(root: LinearLayout) {
+        val c = card(root, "Suara")
+        switchRow(c, "Suara keyboard mekanik", "Diputar saat tombol keyboard ditekan.",
+            sp.getBoolean(Prefs.SOUND_ON, true), 12) {
+            sp.edit().putBoolean(Prefs.SOUND_ON, it).apply()
+        }
+        slider(c, "Volume suara", Prefs.SOUND_VOL, 0, 100, 80)
+    }
+
+    private fun buildFooter(root: LinearLayout) {
+        root.addView(
+            tv("Kembalikan tampilan ke default", 13.5f, Ui.chipText, true).apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(14), dp(13), dp(14), dp(13))
+                background = rounded(Color.TRANSPARENT, 14, Ui.cardStroke, 1)
+                setOnClickListener { confirmReset() }
+            }, lp(top = 18)
+        )
+        root.addView(
+            tv("NarzX KeyViewer • github.com/naerzx1945-mdpl/KeyViewer-NarzX", 11.5f, Ui.sub).apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(8), dp(8), dp(8), dp(8))
+                setOnClickListener {
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(REPO_URL)))
+                    } catch (e: ActivityNotFoundException) {
+                        // tidak ada browser, abaikan
+                    }
+                }
+            }, lp(top = 14)
+        )
+    }
+
+    private fun confirmReset() {
+        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+            .setTitle("Kembalikan ke default?")
+            .setMessage("Karakter, skin, tema, layout, ukuran, posisi, dan suara akan direset. Status overlay tidak berubah.")
+            .setPositiveButton("Reset") { _, _ ->
+                val e = sp.edit()
+                listOf(
+                    Prefs.THEME, Prefs.SCALE, Prefs.ALPHA, Prefs.LAYOUT, Prefs.POS_X, Prefs.POS_Y,
+                    Prefs.SHOW_MOUSE, Prefs.CHAR, Prefs.SEASON, Prefs.SOUND_ON, Prefs.SOUND_VOL
+                ).forEach { e.remove(it) }
+                e.apply()
+                recreate()
+            }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    // ------------------------------------------------------------------ siklus hidup
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.statusBarColor = Ui.bg
+        window.navigationBarColor = Ui.bg
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility =
+            window.decorView.systemUiVisibility and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
+
         preview = KeyboardView(this).also { it.applyPrefs(sp) }
 
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(40), dp(20), dp(24))
-        }
-
-        root.addView(TextView(this).apply {
-            setTextColor(Color.WHITE); textSize = 14f
-            text = "1. Pairing keyboard/mouse (Bluetooth atau OTG).\n" +
-                "2. Tekan tombol di bawah → Aksesibilitas → NarzX KeyViewer → aktifkan.\n" +
-                "3. Atur tampilan di sini; overlay langsung ikut berubah.\n\n" +
-                "Preview ikut menyala saat kamu tekan tombol / klik mouse."
-        })
-        root.addView(Switch(this).apply {
-            text = "Overlay ON / OFF"
-            setTextColor(Color.WHITE)
-            textSize = 18f
-            setPadding(0, dp(12), 0, dp(12))
-            isChecked = Prefs.isOn(this@MainActivity)
-            setOnCheckedChangeListener { _, c -> Prefs.setOn(this@MainActivity, c) }
-        })
-        root.addView(TextView(this).apply {
-            setTextColor(Color.LTGRAY); textSize = 12f
-            text = "Pintasan lain: tombol NarzX KeyViewer di Quick Settings (panel notifikasi), " +
-                "atau tekan CTRL + ALT + K di keyboard."
-        })
-        root.addView(Button(this).apply {
-            text = "Buka Pengaturan Aksesibilitas"
-            setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-        })
-
-        root.addView(preview, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(16); gravity = Gravity.CENTER_HORIZONTAL })
-
-        picker("Skin musiman (menimpa Tema)", Prefs.SEASON, Prefs.seasonNames, root)
-        picker("Karakter", Prefs.CHAR, Characters.names, root)
-        picker("Tema", Prefs.THEME, Themes.all.map { it.name }, root)
-        picker("Layout", Prefs.LAYOUT, Prefs.layoutNames, root)
-        slider("Ukuran", Prefs.SCALE, 40, 250, 100, root)
-        slider("Transparansi (opacity)", Prefs.ALPHA, 20, 100, 100, root)
-        slider("Posisi horizontal (kiri → kanan)", Prefs.POS_X, 0, 100, 0, root)
-        slider("Posisi vertikal (atas → bawah)", Prefs.POS_Y, 0, 100, 92, root)
-        root.addView(CheckBox(this).apply {
-            text = "Tampilkan mouse"
-            setTextColor(Color.WHITE)
-            isChecked = sp.getBoolean(Prefs.SHOW_MOUSE, true)
-            setOnCheckedChangeListener { _, c ->
-                sp.edit().putBoolean(Prefs.SHOW_MOUSE, c).apply()
-                preview.applyPrefs(sp)
-            }
-        })
-
-        root.addView(CheckBox(this).apply {
-            text = "Suara keyboard mekanik"
-            setTextColor(Color.WHITE)
-            isChecked = sp.getBoolean(Prefs.SOUND_ON, true)
-            setOnCheckedChangeListener { _, c ->
-                sp.edit().putBoolean(Prefs.SOUND_ON, c).apply()
-            }
-        })
-        slider("Volume suara", Prefs.SOUND_VOL, 0, 100, 80, root)
+        val root = vcol().apply { setPadding(dp(16), dp(20), dp(16), dp(32)) }
+        buildHeader(root)
+        buildStatus(root)
+        buildPreview(root)
+        buildLook(root)
+        buildSizePos(root)
+        buildSound(root)
+        buildFooter(root)
 
         setContentView(ScrollView(this).apply {
-            setBackgroundColor(Color.rgb(20, 20, 24))
+            setBackgroundColor(Ui.bg)
+            isVerticalScrollBarEnabled = false
             addView(root)
         })
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshStatus()
+        sp.registerOnSharedPreferenceChangeListener(prefListener)
+    }
+
+    override fun onPause() {
+        sp.unregisterOnSharedPreferenceChangeListener(prefListener)
+        super.onPause()
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -160,7 +523,7 @@ class MainActivity : Activity() {
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (ev.source and android.view.InputDevice.SOURCE_MOUSE == android.view.InputDevice.SOURCE_MOUSE) {
+        if (ev.source and InputDevice.SOURCE_MOUSE == InputDevice.SOURCE_MOUSE) {
             preview.setMouseButtons(
                 if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) 0
                 else ev.buttonState
