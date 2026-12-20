@@ -60,11 +60,11 @@ class KeyboardView(context: Context) : View(context) {
     private var pawDown = 0f                      // 0..1 seberapa menekan
     private var mouseDown = 0f                    // 0..1 telapak kanan menekan mouse
     private var animating = false
-    private var season = 0                       // 0 tanpa, 1 Natal, 2 Ramadhan
+    private var season = 0                       // 0 tanpa, 1.. = Seasons.all
     private var frameScheduled = false
     private val frame: Runnable = Runnable { frameScheduled = false; invalidate() }
-    // Natal tanpa karakter tetap butuh ruang di atas keyboard untuk manusia salju
-    private val charH get() = if (charIdx > 0 || season == 1) dp(86f) else 0f
+    // skin musiman tanpa karakter tetap butuh ruang di atas keyboard untuk dekorasinya
+    private val charH get() = if (charIdx > 0 || season > 0) dp(86f) else 0f
 
     private val pressed = HashSet<Int>()
     private var left = false
@@ -99,12 +99,9 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     fun applyPrefs(sp: SharedPreferences) {
-        season = sp.getInt(Prefs.SEASON, 0).coerceIn(0, 2)
-        theme = when (season) {
-            1 -> Themes.natal
-            2 -> Themes.ramadhan
-            else -> Themes.all[sp.getInt(Prefs.THEME, 0).coerceIn(0, Themes.all.size - 1)]
-        }
+        season = sp.getInt(Prefs.SEASON, 0).coerceIn(0, Seasons.all.size)
+        theme = if (season > 0) Seasons.all[season - 1].theme
+        else Themes.all[sp.getInt(Prefs.THEME, 0).coerceIn(0, Themes.all.size - 1)]
         scale = sp.getInt(Prefs.SCALE, 100).coerceIn(40, 250) / 100f
         alpha = sp.getInt(Prefs.ALPHA, 100).coerceIn(20, 100) / 100f
         rows = rowsFor(sp.getInt(Prefs.LAYOUT, 0))
@@ -287,8 +284,8 @@ class KeyboardView(context: Context) : View(context) {
         } else if (cOff > 0f) {
             painter.drawSeasonOnly(canvas, season, cx, cOff, t, jump, baseW())
         }
-        // Natal: manusia salju bergerak terus -> gambar ulang ~20x per detik
-        if (season == 1 && cOff > 0f && !frameScheduled) {
+        // dekorasi musiman bergerak terus -> gambar ulang ~20x per detik
+        if (season > 0 && cOff > 0f && !frameScheduled) {
             frameScheduled = true
             postDelayed(frame, 50L)
         }
