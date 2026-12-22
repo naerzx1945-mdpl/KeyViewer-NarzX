@@ -97,7 +97,64 @@ class KeyOverlayService : AccessibilityService(), SharedPreferences.OnSharedPref
         probe = pv
     }
 
+    private var fpsView: android.widget.TextView? = null
+    private var fpsParams: WindowManager.LayoutParams? = null
+    private var frames = 0
+    private var fpsStart = 0L
+    private val fpsTick = object : android.view.Choreographer.FrameCallback {
+        override fun doFrame(now: Long) {
+            if (fpsStart == 0L) fpsStart = now
+            frames++
+            val d = now - fpsStart
+            if (d >= 500_000_000L) {
+                fpsView?.text = "${Math.round(frames * 1e9 / d)} FPS"
+                frames = 0; fpsStart = now
+            }
+            android.view.Choreographer.getInstance().postFrameCallback(this)
+        }
+    }
+
+    private fun removeFps() {
+        android.view.Choreographer.getInstance().removeFrameCallback(fpsTick)
+        fpsView?.let { wm.removeView(it) }
+        fpsView = null
+    }
+
+    private fun updateFps() {
+        val sp = Prefs.sp(this)
+        if (!sp.getBoolean(Prefs.FPS_ON, false)) { removeFps(); return }
+        val d = resources.displayMetrics.density
+        if (fpsView == null) {
+            val tv = android.widget.TextView(this).apply {
+                text = "-- FPS"; textSize = 13f; typeface = android.graphics.Typeface.MONOSPACE
+                setTextColor(0xFF7DF9FF.toInt())
+                setPadding((8 * d).toInt(), (3 * d).toInt(), (8 * d).toInt(), (3 * d).toInt())
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(0xB0140A34.toInt()); cornerRadius = 10 * d; setStroke(d.toInt(), 0xFF8B5CFF.toInt())
+                }
+            }
+            val p = WindowManager.LayoutParams(-2, -2, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS, PixelFormat.TRANSLUCENT)
+            p.gravity = Gravity.TOP or Gravity.START
+            if (Build.VERSION.SDK_INT >= 28) p.layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            wm.addView(tv, p)
+            fpsView = tv; fpsParams = p
+            fpsStart = 0L; frames = 0
+            android.view.Choreographer.getInstance().postFrameCallback(fpsTick)
+        }
+        val tv = fpsView ?: return
+        val p = fpsParams ?: return
+        val dm = android.util.DisplayMetrics()
+        @Suppress("DEPRECATION") wm.defaultDisplay.getRealMetrics(dm)
+        p.x = ((dm.widthPixels - 80 * d) * sp.getInt(Prefs.FPS_X, 100) / 100).toInt()
+        p.y = ((dm.heightPixels - 28 * d) * sp.getInt(Prefs.FPS_Y, 0) / 100).toInt()
+        wm.updateViewLayout(tv, p)
+    }
+
     private fun relayout() {
+        updateFps()
         val v = view ?: return
         val p = params ?: return
         val sp = Prefs.sp(this)
@@ -189,6 +246,7 @@ class KeyOverlayService : AccessibilityService(), SharedPreferences.OnSharedPref
 
     override fun onDestroy() {
         Prefs.sp(this).unregisterOnSharedPreferenceChangeListener(this)
+        removeFps()
         view?.let { wm.removeView(it) }
         probe?.let { wm.removeView(it) }
         view = null
