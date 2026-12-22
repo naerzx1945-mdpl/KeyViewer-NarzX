@@ -37,17 +37,17 @@ private const val REPO_URL = "https://github.com/naerzx1945-mdpl/KeyViewer-NarzX
 
 /** Palet warna UI aplikasi (gelap, aksen teal → biru). */
 private object Ui {
-    val bg = Color.parseColor("#0E1014")
-    val card = Color.parseColor("#171A21")
-    val cardStroke = Color.parseColor("#262B35")
-    val previewBg = Color.parseColor("#0A0C10")
-    val chip = Color.parseColor("#222733")
+    val bg = Color.parseColor("#07041A")
+    val card = Color.parseColor("#D9130C33")
+    val cardStroke = Color.parseColor("#4A3A9E")
+    val previewBg = Color.parseColor("#C0060316")
+    val chip = Color.parseColor("#231A52")
     val chipText = Color.parseColor("#C5CBD6")
     val text = Color.parseColor("#F1F4F9")
     val sub = Color.parseColor("#8E98A8")
-    val accent = Color.parseColor("#34D6B4")
-    val accentSoft = Color.argb(40, 52, 214, 180)
-    val accent2 = Color.parseColor("#4C8DFF")
+    val accent = Color.parseColor("#9D7BFF")
+    val accentSoft = Color.argb(40, 157, 123, 255)
+    val accent2 = Color.parseColor("#3FA9FF")
     val bad = Color.parseColor("#FF6B6B")
 }
 
@@ -139,7 +139,7 @@ class MainActivity : Activity() {
             )
             trackTintList = ColorStateList(
                 arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                intArrayOf(Color.argb(120, 52, 214, 180), Color.parseColor("#3A4050"))
+                intArrayOf(Color.argb(120, 157, 123, 255), Color.parseColor("#3A4050"))
             )
             setOnCheckedChangeListener { _, c -> onChange(c) }
         }
@@ -280,34 +280,39 @@ class MainActivity : Activity() {
 
     // ------------------------------------------------------------------ bagian layar
 
+    private fun picture(res: Int) = android.widget.ImageView(this).apply {
+        setImageResource(res); adjustViewBounds = true
+    }
+
     private fun buildHeader(root: LinearLayout) {
-        val row = hrow().apply { setPadding(dp(4), dp(2), dp(4), dp(2)) }
-        val logo = TextView(this).apply {
-            text = "N"
-            textSize = 25f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Ui.bg)
-            gravity = Gravity.CENTER
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR, intArrayOf(Ui.accent, Ui.accent2)
-            ).apply { cornerRadius = dp(16).toFloat() }
+        val c = card(root)
+        c.addView(picture(R.drawable.narzx_logo), lp(dp(150), WRAP).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        c.addView(picture(R.drawable.narzx_title), lp())
+    }
+
+    private fun buildFps(root: LinearLayout) {
+        val c = card(root, "Overlay FPS", "Menghitung refresh layar, bukan FPS render asli game.")
+        switchRow(c, "Tampilkan FPS", null, sp.getBoolean(Prefs.FPS_ON, false), 12) {
+            sp.edit().putBoolean(Prefs.FPS_ON, it).apply()
         }
-        row.addView(logo, lp(dp(52), dp(52)))
-        val col = vcol().apply { setPadding(dp(14), 0, 0, 0) }
-        col.addView(tv("NarzX KeyViewer", 22f, Ui.text, true))
-        col.addView(tv("Tampilkan keyboard & mouse fisik di layar", 12.5f, Ui.sub))
-        row.addView(col, lp(0, WRAP).apply { weight = 1f })
-        @Suppress("DEPRECATION")
-        val ver = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { null }
-        if (!ver.isNullOrEmpty()) {
-            row.addView(
-                tv("v$ver", 11.5f, Ui.sub, true).apply {
-                    setPadding(dp(10), dp(4), dp(10), dp(4))
-                    background = rounded(Ui.chip, 12)
-                }
-            )
-        }
-        root.addView(row)
+        slider(c, "Letak horizontal", Prefs.FPS_X, 0, 100, 100)
+        slider(c, "Letak vertikal", Prefs.FPS_Y, 0, 100, 0)
+    }
+
+    private fun showSplash(host: android.widget.FrameLayout) {
+        val box = vcol().apply { gravity = Gravity.CENTER; setBackgroundColor(Ui.bg); isClickable = true }
+        val logo = picture(R.drawable.narzx_logo)
+        val title = tv("NarzX KeyViewer", 26f, Color.WHITE, true).apply { gravity = Gravity.CENTER }
+        val by = tv("by NarzX", 14f, Ui.accent).apply { gravity = Gravity.CENTER }
+        box.addView(logo, lp(dp(260), WRAP)); box.addView(title, lp(top = 8)); box.addView(by, lp(top = 4))
+        host.addView(box)
+        logo.alpha = 0f; logo.scaleX = 0.4f; logo.scaleY = 0.4f; logo.rotation = -40f; logo.translationY = dp(120).toFloat()
+        title.alpha = 0f; by.alpha = 0f
+        logo.animate().alpha(1f).scaleX(1f).scaleY(1f).rotation(0f).translationY(0f).setDuration(900)
+            .setInterpolator(android.view.animation.OvershootInterpolator()).start()
+        title.animate().alpha(1f).setStartDelay(800).setDuration(500).start()
+        by.animate().alpha(1f).setStartDelay(1200).setDuration(400).start()
+        box.animate().alpha(0f).setStartDelay(2300).setDuration(400).withEndAction { host.removeView(box) }.start()
     }
 
     private fun buildStatus(root: LinearLayout) {
@@ -457,7 +462,7 @@ class MainActivity : Activity() {
                 val e = sp.edit()
                 listOf(
                     Prefs.THEME, Prefs.SCALE, Prefs.ALPHA, Prefs.LAYOUT, Prefs.POS_X, Prefs.POS_Y,
-                    Prefs.SHOW_MOUSE, Prefs.CHAR, Prefs.SEASON, Prefs.SOUND_ON, Prefs.SOUND_VOL
+                    Prefs.SHOW_MOUSE, Prefs.CHAR, Prefs.SEASON, Prefs.SOUND_ON, Prefs.SOUND_VOL, Prefs.FPS_ON, Prefs.FPS_X, Prefs.FPS_Y
                 ).forEach { e.remove(it) }
                 e.apply()
                 recreate()
@@ -482,16 +487,23 @@ class MainActivity : Activity() {
         buildHeader(root)
         buildStatus(root)
         buildPreview(root)
+        buildFps(root)
         buildLook(root)
         buildSizePos(root)
         buildSound(root)
         buildFooter(root)
 
-        setContentView(ScrollView(this).apply {
-            setBackgroundColor(Ui.bg)
+        val host = android.widget.FrameLayout(this)
+        host.setBackgroundColor(Ui.bg)
+        host.addView(android.widget.ImageView(this).apply {
+            setImageResource(R.drawable.narzx_bg); scaleType = android.widget.ImageView.ScaleType.CENTER_CROP; alpha = 0.6f
+        })
+        host.addView(ScrollView(this).apply {
             isVerticalScrollBarEnabled = false
             addView(root)
         })
+        setContentView(host)
+        if (savedInstanceState == null) showSplash(host)
     }
 
     override fun onResume() {
