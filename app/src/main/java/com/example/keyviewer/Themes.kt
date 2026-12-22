@@ -27,6 +27,7 @@ object Seasons {
     const val VALENTINE = 5
     const val KEMERDEKAAN = 6
     const val TAHUN_BARU = 7
+    const val NARZX = 8
 
     val all = listOf(
         Season("Natal", "🎄", Theme("Natal", Color.argb(175, 12, 70, 35), Color.rgb(214, 32, 45),
@@ -43,6 +44,8 @@ object Seasons {
             Color.WHITE, Color.WHITE, Color.rgb(190, 20, 32), 5f)),
         Season("Tahun Baru", "🎆", Theme("Tahun Baru", Color.argb(172, 14, 18, 44), Color.rgb(255, 205, 70),
             Color.rgb(255, 205, 70), Color.rgb(255, 236, 170), Color.rgb(20, 20, 44), 5f)),
+        Season("NarzX", "🔑", Theme("NarzX", Color.argb(190, 18, 8, 52), Color.rgb(140, 80, 255),
+            Color.rgb(80, 190, 255), Color.WHITE, Color.WHITE, 7f)),
     )
 }
 
@@ -73,6 +76,8 @@ object Themes {
             Color.rgb(255, 120, 100), Color.rgb(255, 205, 170), Color.rgb(40, 10, 20), 6f),
         Theme("Cyber", Color.argb(165, 14, 14, 22), Color.rgb(255, 230, 0),
             Color.rgb(0, 240, 255), Color.rgb(0, 240, 255), Color.BLACK, 2f),
+        Theme("Galaxy", Color.argb(175, 20, 12, 60), Color.rgb(150, 90, 255),
+            Color.rgb(90, 160, 255), Color.rgb(225, 225, 255), Color.WHITE, 7f),
     )
 }
 
@@ -88,6 +93,9 @@ object Prefs {
     const val CHAR = "char"       // 0 = tanpa karakter, 1.. = Characters.all
     const val SEASON = "season"   // 0 = tanpa, 1.. = Seasons.all
     val seasonNames = listOf("Tanpa (pakai Tema biasa)") + Seasons.all.map { it.name }
+    const val FPS_ON = "fps_on"
+    const val FPS_X = "fps_x"
+    const val FPS_Y = "fps_y"
     const val SOUND_ON = "sound_on"
     const val SOUND_VOL = "sound_vol" // persen, 0..100
 
