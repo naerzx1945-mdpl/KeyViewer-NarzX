@@ -60,6 +60,7 @@ object Characters {
         CharSpec("Hamster", Kind.HAMSTER, c("#F3C98B"), c("#B98446"), c("#FFF6E8"), c("#F9A8B5")),
         CharSpec("Cewek Biru", Kind.GIRL, c("#FFE1C9"), c("#C98B63"), c("#FFFFFF"), c("#FFD166"), c("#4E9BFF")),
         CharSpec("Cowok Blonde", Kind.BOY, c("#FFDDBF"), c("#C58A60"), c("#FFFFFF"), c("#FF6B6B"), c("#E8C65A")),
+        CharSpec("NarzX", Kind.BOY, c("#FFD9C2"), c("#3A2470"), c("#FFFFFF"), c("#2A1B5E"), c("#1C1240")),
     )
 
     val names: List<String> = listOf("Tanpa karakter") + all.map { it.name }
@@ -267,10 +268,38 @@ class CharacterPainter(private val density: Float) {
             fillPath(c, s.hair, null)
         }
         if (s.isPerson) headphones(c, s, cx, hy)
+        if (s.name == "NarzX") narzx(c, cx, hy, boxH, t, eyesClosed)
 
         if (season != 0) accessories(c, season, cx, hy)
 
         c.restore()
+    }
+
+    /** detail khusus maskot NarzX: rambut runcing bergradasi, mata biru menyala, lambang N */
+    private fun narzx(c: Canvas, cx: Float, hy: Float, boxH: Float, t: Float, closed: Boolean) {
+        path.reset()
+        path.moveTo(cx - dp(28f), hy)
+        val pts = floatArrayOf(-34f,-18f, -22f,-20f, -22f,-36f, -8f,-27f, 2f,-40f, 10f,-27f, 27f,-34f, 24f,-20f, 34f,-14f, 27f,1f, 20f,-13f, 12f,-6f, 8f,-16f, -3f,-3f, -7f,-16f, -18f,-7f, -21f,-14f)
+        for (i in pts.indices step 2) path.lineTo(cx + dp(pts[i]), hy + dp(pts[i + 1]))
+        path.close()
+        fill.style = Paint.Style.FILL
+        fill.color = Color.WHITE
+        fill.shader = android.graphics.LinearGradient(cx - dp(25f), hy - dp(36f), cx + dp(25f), hy,
+            Color.rgb(30, 18, 70), Color.rgb(130, 70, 235), android.graphics.Shader.TileMode.CLAMP)
+        c.drawPath(path, fill)
+        fill.shader = null
+        line.color = Color.rgb(100, 200, 255); line.strokeWidth = dp(1f)
+        c.drawPath(path, line)
+        if (!closed) for (sg in floatArrayOf(-1f, 1f)) {
+            val x = cx + sg * dp(10.5f)
+            oval(c, x, hy + dp(2f), dp(4f), dp(5f), Color.rgb(35, 25, 90))
+            oval(c, x, hy + dp(3.4f), dp(2.8f), dp(3f), Color.rgb(70, 190, 255))
+            oval(c, x + dp(1.3f), hy, dp(1.5f), dp(1.5f), Color.WHITE)
+        }
+        val glow = (170 + 80 * sin(t * 4f)).toInt()
+        ring(c, cx, boxH - dp(8f), dp(7f), dp(7f), alpha(Color.rgb(100, 200, 255), glow), dp(1.6f))
+        txt.color = Color.WHITE; txt.textSize = dp(9f)
+        c.drawText("N", cx, boxH - dp(4.8f), txt)
     }
 
     private fun headphones(c: Canvas, s: CharSpec, cx: Float, hy: Float) {
@@ -612,6 +641,11 @@ class CharacterPainter(private val density: Float) {
         val rightOk = rx + dp(14f) <= totalW
         when (season) {
             Seasons.NATAL -> snowman(c, cx, boxH, t, jump)
+            Seasons.NARZX -> for (i in 0 until 12) {
+                val a = t * 0.8f + i * 0.524f
+                sparkle(c, cx + kotlin.math.cos(a) * dp(62f), dp(42f) + sin(a) * dp(24f),
+                    dp(2f + i % 3) * (1f + jump), if (i % 2 == 0) Color.rgb(90, 200, 255) else Color.rgb(180, 110, 255))
+            }
             Seasons.RAMADHAN -> {
                 hangingMoon(c, lx, t)
                 val tw = 0.65f + 0.35f * sin(t * 3f)
