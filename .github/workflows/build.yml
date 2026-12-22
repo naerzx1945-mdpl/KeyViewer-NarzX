@@ -25,7 +25,11 @@ jobs:
       - name: Build Debug APK
         run: gradle assembleDebug --stacktrace
 
+      - name: Ganti nama APK
+        run: mv app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/NarzX-KeyViewer.apk
+
       - uses: actions/upload-artifact@v4
         with:
-          name: KeyViewer-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: NarzX-KeyViewer-apk
+          path: app/build/outputs/apk/debug/NarzX-KeyViewer.apk
+          if-no-files-found: error
