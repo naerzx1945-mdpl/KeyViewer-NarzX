@@ -107,6 +107,7 @@ class KeyboardView(context: Context) : View(context) {
         rows = rowsFor(sp.getInt(Prefs.LAYOUT, 0))
         showMouse = sp.getBoolean(Prefs.SHOW_MOUSE, true)
         charIdx = sp.getInt(Prefs.CHAR, 0).coerceIn(0, Characters.all.size)
+        if (season == Seasons.NARZX) charIdx = Characters.all.indexOfFirst { it.name == "NarzX" } + 1
         removeCallbacks(blinkClose)
         removeCallbacks(blinkOpen)
         eyesClosed = false
@@ -311,6 +312,7 @@ class KeyboardView(context: Context) : View(context) {
                 x += w + gap
             }
         }
+        if (season == Seasons.NARZX) majestic(canvas, kbW, h, rh, radius, t)
         if (showMouse) drawMouse(canvas, kbW + dp(6f), h)
         canvas.restore()
 
@@ -329,6 +331,45 @@ class KeyboardView(context: Context) : View(context) {
             }
             painter.drawArms(canvas, spec, cx, cOff, lx, ly, rx, ry)
             if (needsAnim()) kick()
+        }
+    }
+
+    private val neon = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val wave = android.graphics.Matrix()
+    private val waveShader by lazy {
+        android.graphics.LinearGradient(0f, 0f, dp(130f), dp(60f),
+            intArrayOf(0xFF4CC9FF.toInt(), 0xFF8B5CFF.toInt(), 0xFFFF5CD6.toInt(), 0xFF4CC9FF.toInt()),
+            null, android.graphics.Shader.TileMode.REPEAT)
+    }
+
+    /** Skin NarzX: gelombang cahaya di tepi tombol, aura saat ditekan, partikel naik. */
+    private fun majestic(c: Canvas, kbW: Float, h: Float, rh: Float, radius: Float, t: Float) {
+        wave.setTranslate((t * dp(80f)) % dp(130f), (t * dp(80f)) % dp(130f) * 60f / 130f)
+        waveShader.setLocalMatrix(wave)
+        neon.shader = waveShader
+        rows.forEachIndexed { r, row ->
+            val unit = (kbW - gap * (row.size - 1)) / row.sumOf { it.weight.toDouble() }.toFloat()
+            var x = 0f
+            val y = r * (rh + gap)
+            for (key in row) {
+                val w = unit * key.weight
+                rect.set(x, y, x + w, y + rh)
+                neon.alpha = 255; neon.strokeWidth = dp(1.6f)
+                c.drawRoundRect(rect, radius, radius, neon)
+                if (key.codes.any { it in pressed }) for (i in 1..3) {
+                    rect.inset(-dp(2f), -dp(2f))
+                    neon.alpha = 180 / i
+                    c.drawRoundRect(rect, radius, radius, neon)
+                }
+                x += w + gap
+            }
+        }
+        neon.alpha = 255
+        neon.strokeWidth = dp(2.4f)
+        for (i in 0 until 14) {
+            val p = (t * 0.45f + i * 0.137f) % 1f
+            val px = (i * 0.618f % 1f) * kbW
+            c.drawPoint(px, h * (1f - p), neon)
         }
     }
 
@@ -356,6 +397,19 @@ class KeyboardView(context: Context) : View(context) {
         canvas.drawRoundRect(body, corner, corner, stroke)
         canvas.drawLine(body.left, splitY, body.right, splitY, stroke)
         canvas.drawLine(cx, 0f, cx, splitY, stroke)
+
+        // hiasan: garis neon samping + lambang N
+        fill.color = theme.stroke
+        for (i in 0..2) {
+            val y = h * (0.50f + i * 0.07f)
+            canvas.drawCircle(body.left + dp(7f), y, dp(1.6f), fill)
+            canvas.drawCircle(body.right - dp(7f), y, dp(1.6f), fill)
+        }
+        canvas.drawArc(RectF(x0 + dp(5f), h * 0.66f, x0 + w - dp(5f), h - dp(4f)), 20f, 140f, false, stroke)
+        canvas.drawCircle(cx, h * 0.76f, dp(9f), stroke)
+        text.color = theme.text
+        text.textSize = dp(11f)
+        canvas.drawText("N", cx, h * 0.76f + dp(4f), text)
 
         // roda scroll: atas = scroll up, bawah = scroll down, isi penuh = klik tengah
         val ww = dp(9f)
