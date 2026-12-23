@@ -185,7 +185,14 @@ class KeyOverlayService : AccessibilityService(), SharedPreferences.OnSharedPref
         if (!on) view?.clearAll()
     }
 
+    private val macro by lazy { MacroEngine(this) }
+
     override fun onSharedPreferenceChanged(sp: SharedPreferences?, key: String?) {
+        if (key == "edit_req") {
+            val p = Prefs.sp(this)
+            macro.edit(p.getInt("edit_key", 0), p.getInt("edit_delay", 100))
+            return
+        }
         val v = view ?: return
         v.applyPrefs(Prefs.sp(this))
         v.post { relayout() }
@@ -218,7 +225,7 @@ class KeyOverlayService : AccessibilityService(), SharedPreferences.OnSharedPref
                 else if (up) playSound(event.keyCode, false)
             }
         }
-        return false // teruskan ke game / app lain
+        return macro.handle(event) // selain tombol keymap diteruskan ke game
     }
 
     // Android 14+: event mouse global
@@ -246,6 +253,7 @@ class KeyOverlayService : AccessibilityService(), SharedPreferences.OnSharedPref
 
     override fun onDestroy() {
         Prefs.sp(this).unregisterOnSharedPreferenceChangeListener(this)
+        macro.close()
         removeFps()
         view?.let { wm.removeView(it) }
         probe?.let { wm.removeView(it) }
