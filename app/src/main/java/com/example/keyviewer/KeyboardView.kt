@@ -60,6 +60,9 @@ class KeyboardView(context: Context) : View(context) {
     private var pawDown = 0f                      // 0..1 seberapa menekan
     private var mouseDown = 0f                    // 0..1 telapak kanan menekan mouse
     private var animating = false
+    var previewMode = false
+    private var mouseTheme: Theme? = null
+    private var mouseDeco = 0
     private var season = 0                       // 0 tanpa, 1.. = Seasons.all
     private var frameScheduled = false
     private val frame: Runnable = Runnable { frameScheduled = false; invalidate() }
@@ -108,6 +111,9 @@ class KeyboardView(context: Context) : View(context) {
         showMouse = sp.getBoolean(Prefs.SHOW_MOUSE, true)
         charIdx = sp.getInt(Prefs.CHAR, 0).coerceIn(0, Characters.all.size)
         if (season == Seasons.NARZX) charIdx = Characters.all.indexOfFirst { it.name == "NarzX" } + 1
+        mouseTheme = Themes.all.getOrNull(sp.getInt("mouse_theme", 0) - 1)
+        mouseDeco = sp.getInt("mouse_deco", 0)
+        if (previewMode) scale = 1f
         removeCallbacks(blinkClose)
         removeCallbacks(blinkOpen)
         eyesClosed = false
@@ -374,6 +380,12 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     private fun drawMouse(canvas: Canvas, x0: Float, h: Float) {
+        val theme = mouseTheme ?: this.theme
+        stroke.color = theme.stroke
+        if (mouseDeco == 2) {
+            stroke.color = android.graphics.Color.HSVToColor(floatArrayOf((android.os.SystemClock.uptimeMillis() / 10 % 360).toFloat(), 0.7f, 1f))
+            postInvalidateDelayed(60)
+        }
         val w = mouseW
         val body = RectF(x0, 0f, x0 + w, h)
         val corner = w * 0.42f
@@ -398,6 +410,7 @@ class KeyboardView(context: Context) : View(context) {
         canvas.drawLine(body.left, splitY, body.right, splitY, stroke)
         canvas.drawLine(cx, 0f, cx, splitY, stroke)
 
+        if (mouseDeco != 1) {
         // hiasan: garis neon samping + lambang N
         fill.color = theme.stroke
         for (i in 0..2) {
@@ -411,6 +424,7 @@ class KeyboardView(context: Context) : View(context) {
         text.textSize = dp(11f)
         canvas.drawText("N", cx, h * 0.76f + dp(4f), text)
 
+        }
         // roda scroll: atas = scroll up, bawah = scroll down, isi penuh = klik tengah
         val ww = dp(9f)
         val wheel = RectF(cx - ww / 2, splitY * 0.18f, cx + ww / 2, splitY * 0.82f)
