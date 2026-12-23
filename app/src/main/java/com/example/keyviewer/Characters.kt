@@ -61,6 +61,12 @@ object Characters {
         CharSpec("Cewek Biru", Kind.GIRL, c("#FFE1C9"), c("#C98B63"), c("#FFFFFF"), c("#FFD166"), c("#4E9BFF")),
         CharSpec("Cowok Blonde", Kind.BOY, c("#FFDDBF"), c("#C58A60"), c("#FFFFFF"), c("#FF6B6B"), c("#E8C65A")),
         CharSpec("NarzX", Kind.BOY, c("#FFD9C2"), c("#3A2470"), c("#FFFFFF"), c("#2A1B5E"), c("#1C1240")),
+        CharSpec("Kitsune Biru", Kind.FOX, c("#5FA8FF"), c("#2F62B8"), c("#F0F7FF"), c("#F7A8B8")),
+        CharSpec("Kucing Ungu", Kind.CAT, c("#A885F0"), c("#6A48B8"), c("#F1EAFF"), c("#FF9FC0")),
+        CharSpec("Pinguin Pink", Kind.PENGUIN, c("#E86FA6"), c("#A83F72"), c("#FFFFFF"), c("#FFB33F")),
+        CharSpec("Hamster Abu", Kind.HAMSTER, c("#C3C8D4"), c("#7D8496"), c("#FFFFFF"), c("#F9A8B5")),
+        CharSpec("Cewek Ungu", Kind.GIRL, c("#FFE1C9"), c("#C98B63"), c("#FFFFFF"), c("#7CF0D0"), c("#8B5CFF")),
+        CharSpec("Cowok Merah", Kind.BOY, c("#FFDDBF"), c("#C58A60"), c("#FFFFFF"), c("#34324A"), c("#C73A4A")),
     )
 
     val names: List<String> = listOf("Tanpa karakter") + all.map { it.name }
