@@ -78,6 +78,11 @@ object Themes {
             Color.rgb(0, 240, 255), Color.rgb(0, 240, 255), Color.BLACK, 2f),
         Theme("Galaxy", Color.argb(175, 20, 12, 60), Color.rgb(150, 90, 255),
             Color.rgb(90, 160, 255), Color.rgb(225, 225, 255), Color.WHITE, 7f),
+        Theme("Lava", 0xB02A0800.toInt(), 0xFFFF6A2A.toInt(), 0xFFFF3B1F.toInt(), -1, 0xFF101018.toInt(), 6f),
+        Theme("Mint", 0xB00A2A24.toInt(), 0xFF7CF0C8.toInt(), 0xFF48D6AC.toInt(), -1, 0xFF101018.toInt(), 6f),
+        Theme("Ungu Neon", 0xB01A0636.toInt(), 0xFFC86BFF.toInt(), 0xFFA24BFF.toInt(), -1, 0xFF101018.toInt(), 6f),
+        Theme("Es", 0xB010263A.toInt(), 0xFFBFEFFF.toInt(), 0xFF8FD8FF.toInt(), -1, 0xFF101018.toInt(), 6f),
+        Theme("Rose Gold", 0xB03A1C20.toInt(), 0xFFF4B6A6.toInt(), 0xFFE0A090.toInt(), -1, 0xFF101018.toInt(), 6f),
     )
 }
 
