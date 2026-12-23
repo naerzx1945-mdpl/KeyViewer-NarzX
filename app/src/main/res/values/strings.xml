@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">NarzX KeyViewer</string>
-    <string name="service_description">Menampilkan tombol keyboard fisik yang sedang ditekan sebagai overlay di layar. Tidak ada data yang disimpan atau dikirim.</string>
+    <string name="service_description">Menampilkan tombol keyboard fisik yang sedang ditekan sebagai overlay di layar. Keymap/macro mengetuk layar di titik yang kamu atur. Tidak ada data yang dikirim.</string>
 </resources>
